@@ -1,0 +1,12 @@
+device: switch-01
+vlans:
+  - id: 10
+    name: Corp
+  - id: 20
+    name: Guest
+acls:
+  - "permit tcp 10.0.10.0/24 any eq 443"
+  - "deny ip 10.0.20.0/24 10.0.10.0/24"
+subnets:
+  - 10.0.10.0/24
+  - 10.0.20.0/24
