@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 
 from flask import Flask, jsonify
-
 from validator import check_directory
 
 app = Flask(__name__)
@@ -26,8 +25,7 @@ def readyz():
 @app.get("/drift")
 def drift():
     report = check_directory(DESIRED_DIR, LIVE_DIR)
-    status = 200 if report["summary"]["drifted_devices"] == 0 else 200
-    return jsonify(report), status
+    return jsonify(report), 200
 
 
 if __name__ == "__main__":
