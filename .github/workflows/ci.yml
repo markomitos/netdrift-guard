@@ -94,6 +94,6 @@ jobs:
           PF_PID=$!
           sleep 3
           curl -sf http://localhost:8080/readyz
-          curl -sf http://localhost:8080/drift | grep -q '"has_drift": true'
+          curl -sf http://localhost:8080/drift | grep -q '"has_drift":true'
           kill $PF_PID
 
