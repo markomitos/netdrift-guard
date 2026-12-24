@@ -1,0 +1,99 @@
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-security:
+    name: Python tests, lint & Bandit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest ruff bandit
+
+      - name: Lint with ruff
+        run: ruff check app/
+
+      - name: Security scan with Bandit
+        run: bandit -r app/ -x app/tests
+
+      - name: Run pytest
+        run: pytest -v
+
+  iac-checks:
+    name: Helm & Terraform validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint & render Helm chart
+        run: |
+          helm lint charts/netdrift-guard
+          helm template netdrift charts/netdrift-guard > /dev/null
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Validate Terraform
+        working-directory: infra
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
+
+  container-and-kind:
+    name: Docker scan (Trivy) & kind smoke test
+    needs: [python-and-security, iac-checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t netdrift-guard:ci .
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: netdrift-guard:ci
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1.10.0
+        with:
+          cluster_name: netdrift-ci
+
+      - name: Load image and deploy Helm chart
+        run: |
+          kind load docker-image netdrift-guard:ci --name netdrift-ci
+          helm upgrade --install netdrift charts/netdrift-guard \
+            --set image.tag=ci \
+            --wait --timeout 90s
+
+      - name: Smoke test endpoints
+        run: |
+          kubectl port-forward svc/netdrift 8080:8080 &
+          PF_PID=$!
+          sleep 3
+          curl -sf http://localhost:8080/readyz
+          curl -sf http://localhost:8080/drift | grep -q '"has_drift": true'
+          kill $PF_PID
+
